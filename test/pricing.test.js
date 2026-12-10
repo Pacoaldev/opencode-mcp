@@ -5,6 +5,7 @@ const {
     getEurRate,
     getEurRateValue,
     usdToEur,
+    refreshEurRate,
     restoreEurRate,
     estimateCostUsd,
     resolveCost,
@@ -91,4 +92,42 @@ test('resolveCost acepta coste real 0 (LM Studio local gratis)', () => {
     const c = resolveCost(0, 1_000_000, 1_000_000, 'mistral-medium-latest');
     assert.equal(c.usd, 0);
     assert.equal(c.eur, 0);
+});
+
+async function conFetch(fakeFetch, fn) {
+    const original = globalThis.fetch;
+    globalThis.fetch = fakeFetch;
+    try {
+        await fn();
+    } finally {
+        globalThis.fetch = original;
+    }
+}
+
+const respuesta = (rate, date) => ({ ok: true, json: async () => ({ date, rates: { EUR: rate } }) });
+
+test('refreshEurRate solo consulta el primer endpoint si responde', async () => {
+    __resetPricingState();
+    const urls = [];
+    await conFetch(async (url) => {
+        urls.push(url);
+        return respuesta(0.91, '2026-12-09');
+    }, () => refreshEurRate());
+    assert.equal(urls.length, 1);
+    assert.deepEqual(getEurRate(), { rate: 0.91, source: 'live', asOf: 'frankfurter 2026-12-09' });
+});
+
+test('refreshEurRate usa el segundo endpoint si el primero falla', async () => {
+    __resetPricingState();
+    await conFetch(async (url) => {
+        if (url.includes('api.frankfurter.app')) throw new Error('caído');
+        return respuesta(0.9, '2026-12-09');
+    }, () => refreshEurRate());
+    assert.deepEqual(getEurRate(), { rate: 0.9, source: 'live', asOf: 'allratestoday 2026-12-09' });
+});
+
+test('refreshEurRate mantiene el tipo fijo si fallan todos', async () => {
+    __resetPricingState();
+    await conFetch(async () => ({ ok: false }), () => refreshEurRate());
+    assert.equal(getEurRate().source, 'fixed');
 });

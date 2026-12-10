@@ -23,8 +23,14 @@ export const FALLBACK_EUR_RATE_DATE = '2026-10-13';
  */
 export const FALLBACK_EUR_RATE = 0.92;
 
-/** Endpoint público, gratuito y sin API key: https://www.frankfurter.app (BCE). */
-const RATE_ENDPOINT = 'https://api.frankfurter.app/latest?from=USD&to=EUR';
+/**
+ * Endpoints públicos sin API key con tipos del BCE, en orden de preferencia.
+ * Solo se consulta el siguiente si falla el anterior.
+ */
+const RATE_ENDPOINTS = [
+    { name: 'frankfurter', url: 'https://api.frankfurter.app/latest?from=USD&to=EUR' },
+    { name: 'allratestoday', url: 'https://allratestoday.com/api/compat/frankfurter/latest?from=USD&to=EUR' },
+];
 
 /** Vigencia del tipo cacheado antes de considerarlo obsoleto (24h). */
 const RATE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -87,26 +93,29 @@ export async function refreshEurRate(
         return;
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), RATE_FETCH_TIMEOUT_MS);
-    try {
-        const response = await fetch(RATE_ENDPOINT, { signal: controller.signal });
-        if (!response.ok) {
+    for (const { name, url } of RATE_ENDPOINTS) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), RATE_FETCH_TIMEOUT_MS);
+        try {
+            const response = await fetch(url, { signal: controller.signal });
+            if (!response.ok) {
+                continue;
+            }
+            const body = (await response.json()) as { rates?: { EUR?: number }; date?: string };
+            const rate = body?.rates?.EUR;
+            if (typeof rate !== 'number' || !isFinite(rate) || rate <= 0) {
+                continue;
+            }
+            const fetchedAt = Date.now();
+            const source = body?.date ? `${name} ${body.date}` : `${name} live`;
+            state.live = { rate, fetchedAt, source };
+            persist?.(rate, source, fetchedAt);
             return;
+        } catch {
+            // Silencioso: se prueba el siguiente; si fallan todos, seguimos con el tipo fijo.
+        } finally {
+            clearTimeout(timer);
         }
-        const body = (await response.json()) as { rates?: { EUR?: number }; date?: string };
-        const rate = body?.rates?.EUR;
-        if (typeof rate !== 'number' || !isFinite(rate) || rate <= 0) {
-            return;
-        }
-        const fetchedAt = Date.now();
-        const source = body?.date ? `frankfurter ${body.date}` : 'frankfurter live';
-        state.live = { rate, fetchedAt, source };
-        persist?.(rate, source, fetchedAt);
-    } catch {
-        // Silencioso: sin red o API caída => seguimos con el tipo fijo.
-    } finally {
-        clearTimeout(timer);
     }
 }
 

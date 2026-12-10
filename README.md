@@ -512,7 +512,7 @@ Tras editar `opencode.json`, reinicia `opencode serve` o recarga el panel de la 
 
 ## Panel de costos
 
-Seguimiento acumulado por **fecha** y **modelo** (USD + EUR). El importe en **USD es el coste real** reportado por OpenCode (`assistant.info.cost`), ya calculado con los precios, cache y descuentos del proveedor. La conversión a **EUR** usa un tipo de cambio en vivo (BCE vía `frankfurter.app`, sin API key) con caché de 24 h y respaldo fijo si no hay red; el panel muestra el tipo vigente. Persistido en almacenamiento global de VS Code. Toggle con el botón **`$`** en la barra superior.
+Seguimiento acumulado por **fecha** y **modelo** (USD + EUR). El importe en **USD es el coste real** reportado por OpenCode (`assistant.info.cost`), ya calculado con los precios, cache y descuentos del proveedor. La conversión a **EUR** usa un tipo de cambio en vivo (BCE vía `frankfurter.app`, con `allratestoday.com` como segunda opción, sin API key) con caché de 24 h y respaldo fijo si no hay red; el panel muestra el tipo vigente. Persistido en almacenamiento global de VS Code. Toggle con el botón **`$`** en la barra superior.
 
 > Cuando el proveedor no reporta coste (p. ej. LM Studio en modo local, cuyo coste de API es 0), se muestra un valor estimado con la tabla de respaldo:
 
